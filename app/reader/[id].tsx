@@ -138,7 +138,10 @@ function ReaderSession({ id }: { id: string }) {
     })();
     return () => {
       alive = false;
-      if (sessionId) void scanner().closePdf(sessionId).catch(() => undefined);
+      if (sessionId)
+        void scanner()
+          .closePdf(sessionId)
+          .catch(() => undefined);
     };
   }, [id, attempt]);
 

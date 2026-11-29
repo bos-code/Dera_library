@@ -239,15 +239,18 @@ function ListenSession({ id, startPage }: { id: number; startPage?: string }) {
   };
   useEffect(() => {
     if (!sleepUntil) return;
-    const timer = setTimeout(() => {
-      markStopped();
-      generation.current++;
-      setPlaying(false);
-      continuePage.current = false;
-      void Speech.stop();
-      setSleepUntil(null);
-      setSleepMinutes(0);
-    }, Math.max(0, sleepUntil - Date.now()));
+    const timer = setTimeout(
+      () => {
+        markStopped();
+        generation.current++;
+        setPlaying(false);
+        continuePage.current = false;
+        void Speech.stop();
+        setSleepUntil(null);
+        setSleepMinutes(0);
+      },
+      Math.max(0, sleepUntil - Date.now()),
+    );
     return () => clearTimeout(timer);
   }, [sleepUntil]);
 
@@ -334,7 +337,11 @@ function ListenSession({ id, startPage }: { id: number; startPage?: string }) {
         />
       ) : (
         <View style={{ flex: 1 }}>
-          <EmptyState icon="text-box-remove-outline" title="No readable text" message={error ?? "This page has no recognized text."}>
+          <EmptyState
+            icon="text-box-remove-outline"
+            title="No readable text"
+            message={error ?? "This page has no recognized text."}
+          >
             <Button label="Retry extraction" onPress={() => setAttempt((n) => n + 1)} />
           </EmptyState>
         </View>
@@ -404,7 +411,12 @@ function ListenSession({ id, startPage }: { id: number; startPage?: string }) {
           <ScrollView style={{ maxHeight: 160 }}>
             <Chip label="System default" selected={!voice} onPress={() => setVoice(undefined)} />
             {voices.map((v) => (
-              <Chip key={v.identifier} label={v.name + " · " + v.language} selected={voice === v.identifier} onPress={() => setVoice(v.identifier)} />
+              <Chip
+                key={v.identifier}
+                label={v.name + " · " + v.language}
+                selected={voice === v.identifier}
+                onPress={() => setVoice(v.identifier)}
+              />
             ))}
           </ScrollView>
         ) : null}
