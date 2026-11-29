@@ -34,6 +34,8 @@ function ListenSession({ id, startPage }: { id: number; startPage?: string }) {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [wordOffset, setWordOffset] = useState(0);
+  const resumeOffset = useRef(0);
   const [playing, setPlaying] = useState(false);
   const [rate, setRate] = useState(1);
   const [pitch, setPitch] = useState(1);
@@ -41,6 +43,8 @@ function ListenSession({ id, startPage }: { id: number; startPage?: string }) {
   const [voice, setVoice] = useState<string>();
   const [jumping, setJumping] = useState(false);
   const [voicePicker, setVoicePicker] = useState(false);
+  const [sleepMinutes, setSleepMinutes] = useState(0);
+  const [sleepUntil, setSleepUntil] = useState<number | null>(null);
   const chunks = useMemo(() => speechSegments(text), [text]);
   const list = useRef<FlatList<string>>(null);
   const generation = useRef(0);
@@ -70,7 +74,7 @@ function ListenSession({ id, startPage }: { id: number; startPage?: string }) {
         if (!d) throw new Error("Document not found");
         const raw = await getMeta("listen:" + d.id + ":" + d.modifiedAt + ":" + d.size);
         if (!alive) return;
-        let saved = { page: 0, index: 0 };
+        let saved = { page: 0, index: 0, offset: 0 };
         if (raw) {
           try {
             saved = JSON.parse(raw) ?? saved;
@@ -81,6 +85,8 @@ function ListenSession({ id, startPage }: { id: number; startPage?: string }) {
         const explicit = startPage !== undefined;
         const initial = explicit ? Number(startPage) : Number(saved.page);
         savedIndex.current = explicit ? 0 : Number(saved.index);
+        resumeOffset.current = explicit ? 0 : Math.max(0, Number(saved.offset) || 0);
+        setWordOffset(resumeOffset.current);
         setPage(Number.isFinite(initial) ? Math.max(0, Math.trunc(initial)) : 0);
         setPageCount(Math.max(1, d.pageCount ?? 1));
         docRef.current = d;
@@ -161,8 +167,8 @@ function ListenSession({ id, startPage }: { id: number; startPage?: string }) {
 
   useEffect(() => {
     if (!key || !ready || loading) return;
-    void setMeta(key, JSON.stringify({ page, index })).catch(() => undefined);
-  }, [key, ready, loading, page, index]);
+    void setMeta(key, JSON.stringify({ page, index, offset: wordOffset })).catch(() => undefined);
+  }, [key, ready, loading, page, index, wordOffset]);
 
   useEffect(() => {
     if (!playing || !ready || loading || !chunks[index]) return;
@@ -171,12 +177,21 @@ function ListenSession({ id, startPage }: { id: number; startPage?: string }) {
       await Speech.stop();
       if (gen !== generation.current) return;
       playingSince.current ??= Date.now();
-      Speech.speak(chunks[index], {
+      const sentence = chunks[index];
+      const offset = Math.min(Math.max(0, resumeOffset.current), Math.max(0, sentence.length - 1));
+      Speech.speak(sentence.slice(offset), {
         rate,
         pitch,
         voice,
+        onBoundary: (event) => {
+          if (gen !== generation.current) return;
+          resumeOffset.current = Math.min(sentence.length - 1, offset + event.charIndex);
+          setWordOffset(resumeOffset.current);
+        },
         onDone: () => {
           if (gen !== generation.current) return;
+          resumeOffset.current = 0;
+          setWordOffset(0);
           if (index + 1 < chunks.length) setIndex(index + 1);
           else {
             markStopped();
@@ -217,16 +232,39 @@ function ListenSession({ id, startPage }: { id: number; startPage?: string }) {
     setPlaying(false);
     void Speech.stop();
   };
+  useEffect(() => {
+    if (!sleepUntil) return;
+    const timer = setTimeout(() => {
+      markStopped();
+      generation.current++;
+      setPlaying(false);
+      continuePage.current = false;
+      void Speech.stop();
+      setSleepUntil(null);
+      setSleepMinutes(0);
+    }, Math.max(0, sleepUntil - Date.now()));
+    return () => clearTimeout(timer);
+  }, [sleepUntil]);
+
   const goPage = (value: number) => {
     stop();
     continuePage.current = false;
     savedIndex.current = 0;
+    resumeOffset.current = 0;
+    setWordOffset(0);
     setReady(false);
     const target = clampPosition(value, pageCount);
     if (target === page) setAttempt((n) => n + 1);
     else setPage(target);
   };
-  const go = (value: number) => setIndex(clampPosition(value, chunks.length));
+  const go = (value: number) => {
+    const target = clampPosition(value, chunks.length);
+    if (target !== index) {
+      resumeOffset.current = 0;
+      setWordOffset(0);
+      setIndex(target);
+    }
+  };
   const seek = (x: number) => go(Math.floor((x / Math.max(1, seekWidth.current)) * chunks.length));
   const control = (icon: IconName, label: string, onPress: () => void, big = false) => (
     <Pressable
@@ -275,7 +313,14 @@ function ListenSession({ id, startPage }: { id: number; startPage?: string }) {
               }}
               style={[styles.sentence, { backgroundColor: i === index ? t.surfaceAlt : "transparent" }]}
             >
-              <Text style={[type.body, { color: i === index ? t.primary : t.text, lineHeight: 27 }]}>{item}</Text>
+              <Text style={[type.body, { color: i === index ? t.primary : t.text, lineHeight: 27 }]}>
+                {i === index && wordOffset > 0 ? (
+                  <>
+                    <Text style={{ color: t.textMuted }}>{item.slice(0, wordOffset)}</Text>
+                    {item.slice(wordOffset)}
+                  </>
+                ) : item}
+              </Text>
             </Pressable>
           )}
         />
@@ -301,7 +346,7 @@ function ListenSession({ id, startPage }: { id: number; startPage?: string }) {
           style={{ height: 28, justifyContent: "center" }}
         >
           <View pointerEvents="none" style={{ height: 5, borderRadius: 4, backgroundColor: t.border }}>
-            <View style={{ width: ((index + 1) / Math.max(1, chunks.length)) * 100 + "%", height: 5, borderRadius: 4, backgroundColor: t.primary }} />
+            <View style={{ width: `${chunks.length ? ((index + 1) / chunks.length) * 100 : 0}%`, height: 5, borderRadius: 4, backgroundColor: t.primary }} />
           </View>
         </View>
         <View style={styles.controls}>
@@ -325,6 +370,19 @@ function ListenSession({ id, startPage }: { id: number; startPage?: string }) {
           <Chip label="Lower pitch" selected={pitch === 0.85} onPress={() => setPitch(0.85)} />
           <Chip label="Normal" selected={pitch === 1} onPress={() => setPitch(1)} />
           <Chip label="Higher pitch" selected={pitch === 1.15} onPress={() => setPitch(1.15)} />
+        </View>
+        <View style={styles.controls}>
+          {[0, 15, 30, 60].map((minutes) => (
+            <Chip
+              key={minutes}
+              label={minutes ? `${minutes} min` : "Sleep off"}
+              selected={sleepMinutes === minutes}
+              onPress={() => {
+                setSleepMinutes(minutes);
+                setSleepUntil(minutes ? Date.now() + minutes * 60_000 : null);
+              }}
+            />
+          ))}
         </View>
         <Button label="Choose installed voice" onPress={() => setVoicePicker((v) => !v)} variant="ghost" />
         {voicePicker ? (
