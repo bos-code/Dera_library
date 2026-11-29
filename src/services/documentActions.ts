@@ -24,7 +24,7 @@ export function opensInReader(doc: Pick<DocumentRecord, "extension" | "status">)
 /** The main "Open" action: built-in reader for PDFs (per setting), otherwise another app. */
 export function openDocumentPreferred(doc: DocumentRecord): void {
   if (opensInReader(doc)) router.push({ pathname: "/reader/[id]", params: { id: String(doc.id) } });
-  else openDocumentPreferred(doc);
+  else void openWithFeedback(doc);
 }
 
 export async function openWithFeedback(doc: DocumentRecord): Promise<void> {
@@ -36,5 +36,5 @@ export async function openWithFeedback(doc: DocumentRecord): Promise<void> {
 export function activateDocument(doc: DocumentRecord): void {
   // Documents that can't be reached go to details, where the problem is explained.
   if (getState().appearance.tapAction === "details" || doc.status !== "available") showDetails(doc);
-  else void openWithFeedback(doc);
+  else openDocumentPreferred(doc);
 }

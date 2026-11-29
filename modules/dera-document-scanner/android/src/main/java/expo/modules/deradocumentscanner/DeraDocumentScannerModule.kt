@@ -230,6 +230,13 @@ class DeraDocumentScannerModule : Module() {
       }
     }
 
+    AsyncFunction("extractPdfPage") Coroutine { uri: String, index: Int, allowOcr: Boolean ->
+      withContext(Dispatchers.IO) {
+        val r = textExtractor.extractPdfPage(uri, index, allowOcr)
+        mapOf("status" to r.status, "text" to r.text, "pages" to r.pages, "ocr" to r.ocr)
+      }
+    }
+
     // region Manage files (real file operations; see FileOps for the safety rules)
 
     Function("getStorageRoots") { fileOps.roots() }
@@ -314,11 +321,11 @@ class DeraDocumentScannerModule : Module() {
 
     AsyncFunction("openPdf") Coroutine { uri: String -> withContext(Dispatchers.IO) { pdfPages.open(uri) } }
 
-    AsyncFunction("renderPdfPage") Coroutine { uri: String, index: Int, width: Int ->
-      withContext(Dispatchers.IO) { pdfPages.render(uri, index, width.coerceIn(200, 3000)) }
+    AsyncFunction("renderPdfPage") Coroutine { sessionId: String, index: Int, width: Int ->
+      withContext(Dispatchers.IO) { pdfPages.render(sessionId, index, width.coerceIn(200, 3000)) }
     }
 
-    AsyncFunction("closePdf") Coroutine { -> withContext(Dispatchers.IO) { pdfPages.close() } }
+    AsyncFunction("closePdf") Coroutine { sessionId: String -> withContext(Dispatchers.IO) { pdfPages.close(sessionId) } }
 
     // endregion
 

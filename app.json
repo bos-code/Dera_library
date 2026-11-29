@@ -9,7 +9,7 @@
     "backgroundColor": "#F7F5F0",
     "android": {
       "package": "com.boscode.deralibrary",
-      "allowBackup": true,
+      "allowBackup": false,
       "intentFilters": [
         {
           "action": "SEND",
