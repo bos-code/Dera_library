@@ -167,7 +167,12 @@ function ListenSession({ id, startPage }: { id: number; startPage?: string }) {
 
   useEffect(() => {
     if (!key || !ready || loading) return;
-    void setMeta(key, JSON.stringify({ page, index, offset: wordOffset })).catch(() => undefined);
+    const value = JSON.stringify({ page, index, offset: wordOffset });
+    const timer = setTimeout(() => void setMeta(key, value).catch(() => undefined), 300);
+    return () => {
+      clearTimeout(timer);
+      void setMeta(key, value).catch(() => undefined);
+    };
   }, [key, ready, loading, page, index, wordOffset]);
 
   useEffect(() => {
@@ -183,9 +188,9 @@ function ListenSession({ id, startPage }: { id: number; startPage?: string }) {
         rate,
         pitch,
         voice,
-        onBoundary: (event) => {
-          if (gen !== generation.current) return;
-          resumeOffset.current = Math.min(sentence.length - 1, offset + event.charIndex);
+        onBoundary: (event: { charIndex: number }) => {
+          if (gen !== generation.current || !Number.isFinite(event.charIndex)) return;
+          resumeOffset.current = Math.min(sentence.length - 1, Math.max(0, offset + event.charIndex));
           setWordOffset(resumeOffset.current);
         },
         onDone: () => {
@@ -247,6 +252,7 @@ function ListenSession({ id, startPage }: { id: number; startPage?: string }) {
   }, [sleepUntil]);
 
   const goPage = (value: number) => {
+    if (!Number.isFinite(value)) return;
     stop();
     continuePage.current = false;
     savedIndex.current = 0;
@@ -319,7 +325,9 @@ function ListenSession({ id, startPage }: { id: number; startPage?: string }) {
                     <Text style={{ color: t.textMuted }}>{item.slice(0, wordOffset)}</Text>
                     {item.slice(wordOffset)}
                   </>
-                ) : item}
+                ) : (
+                  item
+                )}
               </Text>
             </Pressable>
           )}
@@ -346,7 +354,14 @@ function ListenSession({ id, startPage }: { id: number; startPage?: string }) {
           style={{ height: 28, justifyContent: "center" }}
         >
           <View pointerEvents="none" style={{ height: 5, borderRadius: 4, backgroundColor: t.border }}>
-            <View style={{ width: `${chunks.length ? ((index + 1) / chunks.length) * 100 : 0}%`, height: 5, borderRadius: 4, backgroundColor: t.primary }} />
+            <View
+              style={{
+                width: `${chunks.length ? ((index + 1) / chunks.length) * 100 : 0}%`,
+                height: 5,
+                borderRadius: 4,
+                backgroundColor: t.primary,
+              }}
+            />
           </View>
         </View>
         <View style={styles.controls}>
