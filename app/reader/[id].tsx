@@ -1,5 +1,5 @@
 import { FlashList, type FlashListRef, type ViewToken } from "@shopify/flash-list";
-import { Stack, useLocalSearchParams } from "expo-router";
+import { router, Stack, useLocalSearchParams } from "expo-router";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -204,7 +204,16 @@ function ReaderSession({ id }: { id: string }) {
         options={{
           title,
           headerRight: () =>
-            doc ? <IconButton icon="open-in-new" label="Open in another app" onPress={() => void openWithFeedback(doc)} /> : null,
+            doc ? (
+              <View style={{ flexDirection: "row" }}>
+                <IconButton
+                  icon="headphones"
+                  label="Listen from this page"
+                  onPress={() => router.push({ pathname: "/listen/[id]", params: { id: String(doc.id), page: String(page) } })}
+                />
+                <IconButton icon="open-in-new" label="Open in another app" onPress={() => void openWithFeedback(doc)} />
+              </View>
+            ) : null,
         }}
       />
       {error ? (

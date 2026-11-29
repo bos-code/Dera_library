@@ -19,11 +19,11 @@ let paused = false;
  */
 export async function runTextIndexer(): Promise<void> {
   if (running || !isScannerAvailable) return;
-  const settings = await getContentSettings();
-  if (!settings.available || !settings.enabled) return;
   running = true;
   paused = false;
   try {
+    const settings = await getContentSettings();
+    if (!settings.available || !settings.enabled) return;
     let stats = await getIndexStats();
     let sinceRefresh = 0;
     while (!paused) {

@@ -230,6 +230,13 @@ class DeraDocumentScannerModule : Module() {
       }
     }
 
+    AsyncFunction("extractPdfPage") Coroutine { uri: String, index: Int, allowOcr: Boolean ->
+      withContext(Dispatchers.IO) {
+        val r = textExtractor.extractPdfPage(uri, index, allowOcr)
+        mapOf("status" to r.status, "text" to r.text, "pages" to r.pages, "ocr" to r.ocr)
+      }
+    }
+
     // region Manage files (real file operations; see FileOps for the safety rules)
 
     Function("getStorageRoots") { fileOps.roots() }

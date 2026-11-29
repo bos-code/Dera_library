@@ -28,8 +28,16 @@ function merge(total: ScanSummary, part: ScanSummary): void {
   total.warning = [total.warning, part.warning].filter(Boolean).join("\n") || null;
 }
 
-async function withScanState(task: (total: ScanSummary) => Promise<void>): Promise<ScanSummary | null> {
-  if (getState().scanning) return null;
+// Explicit picker requests must not disappear when an automatic scan is already running.
+let scanTail: Promise<unknown> = Promise.resolve();
+
+function withScanState(task: (total: ScanSummary) => Promise<void>): Promise<ScanSummary | null> {
+  const next = scanTail.then(() => performScan(task));
+  scanTail = next.catch(() => undefined);
+  return next;
+}
+
+async function performScan(task: (total: ScanSummary) => Promise<void>): Promise<ScanSummary | null> {
   setState({ scanning: true, progress: { found: 0, folder: null }, scanError: null });
   const total = emptySummary();
   let sub: { remove(): void } | null = null;
@@ -98,8 +106,8 @@ export async function addFolder(): Promise<boolean> {
   const picked = await scanner().pickFolder();
   if (!picked) return false;
   const id = await addTreeSource(picked.uri, picked.label);
-  await withScanState(async (total) => scanSource({ id, kind: "tree", uri: picked.uri }, total, false, false));
-  return true;
+  const result = await withScanState(async (total) => scanSource({ id, kind: "tree", uri: picked.uri }, total, false, false));
+  return result !== null;
 }
 
 /** Adds individually picked files (useful for folders Android won't share, like the Download root). */
@@ -107,12 +115,12 @@ export async function addFiles(): Promise<number> {
   const uris = await scanner().pickFiles();
   if (!uris?.length) return 0;
   await ensurePickedSource();
-  await withScanState(async (total) => {
+  const result = await withScanState(async (total) => {
     const known = await getPickedUris();
     const items = await scanner().describeUris([...new Set([...known, ...uris])]);
     merge(total, await applyScan({ sourceId: PICKED_SOURCE_ID, items }, { inbox: true }));
   });
-  return uris.length;
+  return result ? uris.length : 0;
 }
 
 /** Gaps between automatic rescans: after a storage change, and when returning to the app. */

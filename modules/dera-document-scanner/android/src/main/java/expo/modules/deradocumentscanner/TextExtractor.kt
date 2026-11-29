@@ -81,6 +81,37 @@ internal class TextExtractor(private val context: Context) {
 
   // region PDF
 
+  /** Narration uses individual pages, independent of the bounded search index. */
+  fun extractPdfPage(uri: String, index: Int, allowOcr: Boolean): Result {
+    return try {
+      val pfd = openDescriptor(uri) ?: return Result("error", "", null)
+      val renderer = try {
+        PdfRenderer(pfd)
+      } catch (e: Throwable) {
+        pfd.close()
+        throw e
+      }
+      try {
+        val count = renderer.pageCount
+        if (index !in 0 until count) return Result("error", "", count)
+        renderer.openPage(index).use { page ->
+          val text = if (pdfTextSupported()) runCatching { pageText(page) }.getOrDefault("") else ""
+          if (text.isNotBlank() || !allowOcr) return ok(text, count)
+          val bitmap = render(page, OCR_WIDTH)
+          try {
+            ok(OcrEngine.recognize(bitmap), count, true)
+          } finally {
+            bitmap.recycle()
+          }
+        }
+      } finally {
+        renderer.close()
+      }
+    } catch (_: Exception) {
+      Result("error", "", null)
+    }
+  }
+
   private fun pdf(uri: String, maxChars: Int, ocrPages: Int): Result {
     val pfd = openDescriptor(uri) ?: return Result("error", "", null)
     val renderer = try {

@@ -73,6 +73,11 @@ interface NativeScanner {
     maxChars: number,
     ocrPages: number,
   ): Promise<{ status: "ok" | "empty" | "unsupported" | "error"; text: string; pages: number | null; ocr: boolean }>;
+  extractPdfPage(
+    uri: string,
+    index: number,
+    allowOcr: boolean,
+  ): Promise<{ status: "ok" | "empty" | "error"; text: string; pages: number | null; ocr: boolean }>;
   startFocusNotification(title: string, startedAt: number, endsAt: number | null): boolean;
   stopFocusNotification(): boolean;
   // Manage files
