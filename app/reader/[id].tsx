@@ -76,7 +76,11 @@ const Page = memo(function Page({
         <Image source={{ uri: src }} style={StyleSheet.absoluteFill} fadeDuration={120} />
       ) : (
         <View style={styles.placeholder}>
-          {failed ? <Text style={{ color: "#333333" }}>Page unavailable. Tap to retry.</Text> : <ActivityIndicator color={t.primary} />}
+          {failed ? (
+            <Text style={{ color: "#333333" }}>Page unavailable. Tap to retry.</Text>
+          ) : (
+            <ActivityIndicator color={t.primary} />
+          )}
         </View>
       )}
     </Pressable>
@@ -189,8 +193,8 @@ function ReaderSession({ id }: { id: string }) {
       setZoom({ index, uri: null });
       void scanner()
         .renderPdfPage(pdf.sessionId, index, 2400)
-        .then((uri) => setZoom((z) => (z && z.index === index && uri ? { index, uri } : null)))
-        .catch(() => setZoom(null));
+        .then((uri) => setZoom((z) => (z?.index === index ? (uri ? { index, uri } : null) : z)))
+        .catch(() => setZoom((z) => (z?.index === index ? null : z)));
     },
     [pdf],
   );

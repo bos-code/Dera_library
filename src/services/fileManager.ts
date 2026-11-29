@@ -56,6 +56,7 @@ async function relink(id: number, path: string): Promise<void> {
 /** Renames the real file. The extension is kept unless the user typed one. */
 export async function renameDocumentFile(doc: DocumentRecord, newName: string): Promise<void> {
   if (!doc.path) return;
+  if (!newName.trim()) return void Alert.alert("Couldn't rename", "Enter a filename.");
   const ext = `.${doc.extension}`;
   const name = newName.trim().toLowerCase().endsWith(ext.toLowerCase()) ? newName.trim() : `${newName.trim()}${ext}`;
   const oldName = baseName(doc.path);

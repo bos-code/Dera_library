@@ -44,6 +44,7 @@ function ListenSession({ id, startPage }: { id: number; startPage?: string }) {
   const chunks = useMemo(() => speechSegments(text), [text]);
   const list = useRef<FlatList<string>>(null);
   const generation = useRef(0);
+  const seekWidth = useRef(1);
   const listenedMs = useRef(0);
   const playingSince = useRef<number | null>(null);
   const savedIndex = useRef(0);
@@ -181,6 +182,7 @@ function ListenSession({ id, startPage }: { id: number; startPage?: string }) {
             markStopped();
             setPlaying(false);
             if (isPdf && page + 1 < pageCount) {
+              setReady(false);
               continuePage.current = true;
               setPage((p) => p + 1);
             }
@@ -220,10 +222,12 @@ function ListenSession({ id, startPage }: { id: number; startPage?: string }) {
     continuePage.current = false;
     savedIndex.current = 0;
     setReady(false);
-    setPage(clampPosition(value, pageCount));
-    if (value === page) setAttempt((n) => n + 1);
+    const target = clampPosition(value, pageCount);
+    if (target === page) setAttempt((n) => n + 1);
+    else setPage(target);
   };
   const go = (value: number) => setIndex(clampPosition(value, chunks.length));
+  const seek = (x: number) => go(Math.floor((x / Math.max(1, seekWidth.current)) * chunks.length));
   const control = (icon: IconName, label: string, onPress: () => void, big = false) => (
     <Pressable
       accessibilityRole="button"
@@ -284,6 +288,22 @@ function ListenSession({ id, startPage }: { id: number; startPage?: string }) {
       )}
       {error && chunks.length ? <Text style={{ color: t.danger, paddingHorizontal: spacing.lg }}>{error}</Text> : null}
       <View style={[styles.bar, { borderTopColor: t.border, backgroundColor: t.background }]}>
+        <View
+          accessibilityRole="adjustable"
+          accessibilityLabel="Sentence position"
+          accessibilityValue={{ min: 1, max: Math.max(1, chunks.length), now: index + 1 }}
+          accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+          onAccessibilityAction={({ nativeEvent }) => go(index + (nativeEvent.actionName === "increment" ? 1 : -1))}
+          onLayout={(event) => (seekWidth.current = event.nativeEvent.layout.width)}
+          onStartShouldSetResponder={() => true}
+          onResponderGrant={(event) => seek(event.nativeEvent.locationX)}
+          onResponderMove={(event) => seek(event.nativeEvent.locationX)}
+          style={{ height: 28, justifyContent: "center" }}
+        >
+          <View pointerEvents="none" style={{ height: 5, borderRadius: 4, backgroundColor: t.border }}>
+            <View style={{ width: ((index + 1) / Math.max(1, chunks.length)) * 100 + "%", height: 5, borderRadius: 4, backgroundColor: t.primary }} />
+          </View>
+        </View>
         <View style={styles.controls}>
           {isPdf ? control("chevron-left", "Previous page", () => goPage(page - 1)) : null}
           {control("skip-previous", "Previous sentence", () => go(index - 1))}
