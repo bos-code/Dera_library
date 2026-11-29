@@ -32,13 +32,13 @@ const MIN_SESSION_MS = 30_000;
 
 /** One page: rendered on demand at screen resolution, white placeholder until ready. */
 const Page = memo(function Page({
-  uri,
+  sessionId,
   index,
   width,
   aspect,
   onZoom,
 }: {
-  uri: string;
+  sessionId: string;
   index: number;
   width: number;
   aspect: number;
@@ -46,30 +46,37 @@ const Page = memo(function Page({
 }) {
   const t = useTheme();
   const [src, setSrc] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let alive = true;
     setSrc(null);
+    setFailed(false);
     const px = Math.min(1800, Math.round(width * PixelRatio.get()));
     void scanner()
-      .renderPdfPage(uri, index, px)
-      .then((s) => alive && setSrc(s))
-      .catch(() => undefined);
+      .renderPdfPage(sessionId, index, px)
+      .then((s) => {
+        if (!alive) return;
+        if (s) setSrc(s);
+        else setFailed(true);
+      })
+      .catch(() => alive && setFailed(true));
     return () => {
       alive = false;
     };
-  }, [uri, index, width]);
+  }, [sessionId, index, width, attempt]);
   return (
     <Pressable
-      onPress={() => onZoom(index)}
+      onPress={() => (failed ? setAttempt((n) => n + 1) : onZoom(index))}
       accessibilityRole="image"
-      accessibilityLabel={`Page ${index + 1}. Tap to zoom`}
+      accessibilityLabel={`Page ${index + 1}. ${failed ? "Tap to retry" : "Tap to zoom"}`}
       style={{ width, height: width * aspect, backgroundColor: "#FFFFFF", marginBottom: GAP }}
     >
       {src ? (
         <Image source={{ uri: src }} style={StyleSheet.absoluteFill} fadeDuration={120} />
       ) : (
         <View style={styles.placeholder}>
-          <ActivityIndicator color={t.primary} />
+          {failed ? <Text style={{ color: "#333333" }}>Page unavailable. Tap to retry.</Text> : <ActivityIndicator color={t.primary} />}
         </View>
       )}
     </Pressable>
@@ -78,13 +85,18 @@ const Page = memo(function Page({
 
 /** Dera's built-in PDF reader: remembers the page and logs reading time exactly. */
 export default function ReaderScreen() {
-  const t = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
+  return <ReaderSession key={id} id={id} />;
+}
+
+function ReaderSession({ id }: { id: string }) {
+  const t = useTheme();
   const { width } = useWindowDimensions();
   const list = useRef<FlashListRef<number>>(null);
   const [doc, setDoc] = useState<DocumentRecord | null>(null);
-  const [pdf, setPdf] = useState<{ pageCount: number; sizes: Array<[number, number]> } | null>(null);
+  const [pdf, setPdf] = useState<{ sessionId: string; pageCount: number; sizes: Array<[number, number]> } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [page, setPage] = useState(0);
   const [zoom, setZoom] = useState<{ index: number; uri: string | null } | null>(null);
   const [jumping, setJumping] = useState(false);
@@ -94,26 +106,37 @@ export default function ReaderScreen() {
 
   useEffect(() => {
     let alive = true;
-    (async () => {
-      const d = await getDocument(Number(id));
-      if (!alive) return;
-      setDoc(d);
-      if (!d) return;
+    let sessionId: string | null = null;
+    setError(null);
+    setPdf(null);
+    void (async () => {
       try {
-        const info = await scanner().openPdf(d.uri);
+        const d = await getDocument(Number(id));
         if (!alive) return;
-        setPdf(info);
+        setDoc(d);
+        if (!d) {
+          setError("This document is no longer in your library.");
+          return;
+        }
+        const info = await scanner().openPdf(d.uri);
+        if (!alive) {
+          await scanner().closePdf(info.sessionId);
+          return;
+        }
+        sessionId = info.sessionId;
         setPage(Math.min(d.lastPage ?? 0, Math.max(0, info.pageCount - 1)));
+        setPdf(info);
         await recordOpen(d.id);
       } catch (e) {
         logError("Reader couldn't open PDF", e);
-        setError("This PDF can't be shown here. It may be protected or damaged.");
+        if (alive) setError("This PDF can't be shown here. It may be protected or damaged.");
       }
     })();
     return () => {
       alive = false;
+      if (sessionId) void scanner().closePdf(sessionId).catch(() => undefined);
     };
-  }, [id]);
+  }, [id, attempt]);
 
   // Count only time the reader is actually on screen.
   useEffect(() => {
@@ -132,9 +155,6 @@ export default function ReaderScreen() {
     return () => {
       if (activeSince.current) activeMs.current += Date.now() - activeSince.current;
       const d = docRef.current;
-      void scanner()
-        .closePdf()
-        .catch(() => undefined);
       if (!d) return;
       void (async () => {
         await setLastPage(d.id, pageRef.current);
@@ -165,16 +185,16 @@ export default function ReaderScreen() {
 
   const onZoom = useCallback(
     (index: number) => {
-      if (!doc) return;
+      if (!pdf) return;
       setZoom({ index, uri: null });
       void scanner()
-        .renderPdfPage(doc.uri, index, 2400)
-        .then((uri) => setZoom((z) => (z && z.index === index ? { index, uri } : z)));
+        .renderPdfPage(pdf.sessionId, index, 2400)
+        .then((uri) => setZoom((z) => (z && z.index === index && uri ? { index, uri } : null)))
+        .catch(() => setZoom(null));
     },
-    [doc],
+    [pdf],
   );
 
-  if (doc === null && !error) return <View style={{ flex: 1 }} />;
   const title = doc ? docTitle(doc) : "";
   const pageWidth = width - 2 * spacing.sm;
 
@@ -189,6 +209,7 @@ export default function ReaderScreen() {
       />
       {error ? (
         <EmptyState icon="file-alert-outline" title="Can't show this PDF" message={error}>
+          <Button label="Retry" icon="refresh" onPress={() => setAttempt((n) => n + 1)} />
           {doc ? (
             <Button label="Open in another app" icon="open-in-new" variant="primary" onPress={() => void openWithFeedback(doc)} />
           ) : null}
@@ -207,7 +228,7 @@ export default function ReaderScreen() {
             contentContainerStyle={{ paddingHorizontal: spacing.sm, paddingTop: spacing.sm, paddingBottom: 80 }}
             renderItem={({ item }) => {
               const [w, h] = pdf.sizes[item] ?? [1, 1.41];
-              return <Page uri={doc.uri} index={item} width={pageWidth} aspect={h / w} onZoom={onZoom} />;
+              return <Page sessionId={pdf.sessionId} index={item} width={pageWidth} aspect={h / w} onZoom={onZoom} />;
             }}
           />
           <Pressable

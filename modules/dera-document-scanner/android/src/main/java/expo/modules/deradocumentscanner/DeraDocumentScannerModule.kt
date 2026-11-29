@@ -314,11 +314,11 @@ class DeraDocumentScannerModule : Module() {
 
     AsyncFunction("openPdf") Coroutine { uri: String -> withContext(Dispatchers.IO) { pdfPages.open(uri) } }
 
-    AsyncFunction("renderPdfPage") Coroutine { uri: String, index: Int, width: Int ->
-      withContext(Dispatchers.IO) { pdfPages.render(uri, index, width.coerceIn(200, 3000)) }
+    AsyncFunction("renderPdfPage") Coroutine { sessionId: String, index: Int, width: Int ->
+      withContext(Dispatchers.IO) { pdfPages.render(sessionId, index, width.coerceIn(200, 3000)) }
     }
 
-    AsyncFunction("closePdf") Coroutine { -> withContext(Dispatchers.IO) { pdfPages.close() } }
+    AsyncFunction("closePdf") Coroutine { sessionId: String -> withContext(Dispatchers.IO) { pdfPages.close(sessionId) } }
 
     // endregion
 

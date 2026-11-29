@@ -98,9 +98,9 @@ interface NativeScanner {
   ): boolean;
   updateWidget(json: string): boolean;
   // Built-in PDF reader
-  openPdf(uri: string): Promise<{ pageCount: number; sizes: Array<[number, number]> }>;
-  renderPdfPage(uri: string, index: number, width: number): Promise<string | null>;
-  closePdf(): Promise<void>;
+  openPdf(uri: string): Promise<{ sessionId: string; pageCount: number; sizes: Array<[number, number]> }>;
+  renderPdfPage(sessionId: string, index: number, width: number): Promise<string | null>;
+  closePdf(sessionId: string): Promise<void>;
   // Camera scanner (ML Kit via Play services)
   scanDocument(): Promise<(ScannedItem & { pages: number }) | null>;
   // Wi-Fi transfer
